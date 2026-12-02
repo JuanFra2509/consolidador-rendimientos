@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consolidador de Rendimientos</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header>
+  <h1>Consolidador de Rendimientos</h1>
+  <div class="toolbar">
+    <button class="primary" onclick="openInst()">+ Nueva inversión</button>
+    <button onclick="exportar()">Exportar respaldo</button>
+    <button onclick="document.getElementById('imp').click()">Importar respaldo</button>
+    <input id="imp" type="file" accept="application/json" hidden onchange="importar(this)">
+  </div>
+</header>
+
+<main>
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card">
+    <div class="inst-head">
+      <h2 style="margin:0">Rendimiento acumulado</h2>
+      <div class="seg" id="modo">
+        <button data-m="monto" class="on">$ Monto</button>
+        <button data-m="pct">% Porcentaje</button>
+      </div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div id="chart"><div class="tip" id="tip"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>Registrar revisión de saldo o movimiento</h2>
+    <form class="grid" id="fMov" onsubmit="addMov(event)">
+      <label>Inversión <select id="mInst" required></select></label>
+      <label>Tipo
+        <select id="mTipo">
+          <option value="saldo">Revisión de saldo</option>
+          <option value="deposito">Depósito adicional</option>
+          <option value="retiro">Retiro</option>
+        </select>
+      </label>
+      <label>Fecha <input type="date" id="mFecha" required></label>
+      <label id="mMontoLbl">Saldo total que ves hoy <input type="number" id="mMonto" step="0.01" min="0" required></label>
+      <button class="primary" type="submit">Guardar</button>
+    </form>
+    <p class="muted" style="margin:10px 0 0">En “Revisión de saldo” escribe el saldo total que te muestra la app (capital más rendimientos).
+      Los depósitos y retiros se descuentan para que no cuenten como rendimiento.</p>
+  </section>
+
+  <section class="card">
+    <h2>Proyección y metas</h2>
+    <form class="grid" id="fProy" oninput="proyectar()" onsubmit="event.preventDefault()">
+      <label>Basado en <select id="pBase" onchange="this.dataset.manual = this.value === 'manual' ? '1' : ''; baseProy()"></select></label>
+      <label>Monto inicial <input type="number" id="pMonto" step="0.01" min="0"></label>
+      <label>Tasa anual (%) <input type="number" id="pTasa" step="0.01" min="0"></label>
+      <label>Aportación mensual (opcional) <input type="number" id="pAport" step="0.01" min="0" placeholder="0"></label>
+      <label>Meta a alcanzar <input type="number" id="pMeta" step="0.01" min="0" placeholder="ej. 50000"></label>
+    </form>
+    <div class="muted" id="pHint" style="margin-top:8px"></div>
+    <div id="pRes" style="margin-top:14px"></div>
+  </section>
+
+  <section id="instList" style="display:grid;gap:16px"></section>
+</main>
+
+<dialog id="dInst">
+  <form method="dialog" id="fInst" onsubmit="saveInst(event)">
+    <h2 id="dInstTitle">Nueva inversión</h2>
+    <div style="display:grid;gap:10px">
+      <label>Nombre (ej. “Mercado Pago – Rendimientos”) <input id="iNombre" required></label>
+      <label>Institución <input id="iInst" list="instituciones" required></label>
+      <datalist id="instituciones">
+        <option>Mercado Pago</option><option>Banco Azteca</option><option>Nu</option>
+        <option>Cetesdirecto</option><option>Hey Banco</option><option>Klar</option><option>Stori</option>
+      </datalist>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <label>Monto depositado <input id="iMonto" type="number" step="0.01" min="0" required></label>
+        <label>Fecha de depósito <input id="iFecha" type="date" required></label>
+      </div>
+      <label>Tasa anual ofrecida (%) – opcional, para comparar <input id="iTasa" type="number" step="0.01" min="0"></label>
+    </div>
+    <div class="actions">
+      <button type="button" onclick="dInst.close()">Cancelar</button>
+      <button class="primary" type="submit">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

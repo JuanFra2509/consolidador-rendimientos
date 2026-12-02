@@ -1,0 +1,15 @@
+# Datos personales: nunca se suben a Git
+data/
+*.db
+*.json.bak
+rendimientos-respaldo-*.json
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Sistema
+.DS_Store
+Thumbs.db

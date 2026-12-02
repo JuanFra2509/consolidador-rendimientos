@@ -1,0 +1,122 @@
+"""Servidor local del Consolidador de Rendimientos."""
+import os
+import time
+import uuid
+from datetime import date
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from .db import Database
+from .models import Datos, Inversion, InversionIn, Movimiento, MovimientoIn
+
+RAIZ = Path(__file__).resolve().parent.parent
+DB_POR_DEFECTO = RAIZ / "data" / "rendimientos.db"
+
+
+def _inversion(row) -> dict:
+    return {k: row[k] for k in ("id", "nombre", "institucion", "monto", "fecha", "tasa")}
+
+
+def _movimiento(row) -> dict:
+    return {"id": row["id"], "invId": row["inv_id"], "tipo": row["tipo"],
+            "fecha": row["fecha"], "monto": row["monto"], "creado": row["creado"]}
+
+
+def create_app(ruta_db: Path | str | None = None) -> FastAPI:
+    db = Database(ruta_db or os.environ.get("CONSOLIDADOR_DB", DB_POR_DEFECTO))
+    app = FastAPI(title="Consolidador de Rendimientos")
+
+    def fecha_inversion(con, inv_id: str) -> str:
+        row = con.execute("SELECT fecha FROM inversiones WHERE id = ?", (inv_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "La inversión no existe")
+        return row["fecha"]
+
+    def leer_todo() -> dict:
+        with db.conexion() as con:
+            inv = con.execute("SELECT * FROM inversiones ORDER BY rowid").fetchall()
+            mov = con.execute("SELECT * FROM movimientos ORDER BY fecha, creado").fetchall()
+        return {"inversiones": [_inversion(r) for r in inv],
+                "movimientos": [_movimiento(r) for r in mov]}
+
+    @app.get("/api/datos", response_model=Datos)
+    def datos():
+        return leer_todo()
+
+    @app.post("/api/inversiones", response_model=Inversion, status_code=201)
+    def crear_inversion(data: InversionIn):
+        inv = {"id": uuid.uuid4().hex, **data.model_dump(), "fecha": data.fecha.isoformat()}
+        with db.conexion() as con:
+            con.execute("INSERT INTO inversiones VALUES (:id, :nombre, :institucion, :monto, :fecha, :tasa)", inv)
+        return inv
+
+    @app.put("/api/inversiones/{inv_id}", response_model=Inversion)
+    def editar_inversion(inv_id: str, data: InversionIn):
+        inv = {"id": inv_id, **data.model_dump(), "fecha": data.fecha.isoformat()}
+        with db.conexion() as con:
+            fecha_inversion(con, inv_id)
+            primero = con.execute("SELECT MIN(fecha) f FROM movimientos WHERE inv_id = ?", (inv_id,)).fetchone()["f"]
+            if primero and primero < inv["fecha"]:
+                raise HTTPException(400, f"Hay registros desde {primero}; la fecha de depósito no puede ser posterior")
+            con.execute("UPDATE inversiones SET nombre=:nombre, institucion=:institucion, monto=:monto, "
+                        "fecha=:fecha, tasa=:tasa WHERE id=:id", inv)
+        return inv
+
+    @app.delete("/api/inversiones/{inv_id}", status_code=204)
+    def borrar_inversion(inv_id: str):
+        with db.conexion() as con:
+            fecha_inversion(con, inv_id)
+            con.execute("DELETE FROM inversiones WHERE id = ?", (inv_id,))
+
+    @app.post("/api/movimientos", response_model=Movimiento, status_code=201)
+    def crear_movimiento(data: MovimientoIn):
+        mov = {"id": uuid.uuid4().hex, **data.model_dump(), "fecha": data.fecha.isoformat(),
+               "creado": int(time.time() * 1000)}
+        with db.conexion() as con:
+            if mov["fecha"] < fecha_inversion(con, data.invId):
+                raise HTTPException(400, "La fecha no puede ser anterior al depósito inicial")
+            con.execute("INSERT INTO movimientos VALUES (:id, :invId, :tipo, :fecha, :monto, :creado)", mov)
+        return mov
+
+    @app.delete("/api/movimientos/{mov_id}", status_code=204)
+    def borrar_movimiento(mov_id: str):
+        with db.conexion() as con:
+            if con.execute("DELETE FROM movimientos WHERE id = ?", (mov_id,)).rowcount == 0:
+                raise HTTPException(404, "El registro no existe")
+
+    @app.get("/api/exportar")
+    def exportar():
+        nombre = f"rendimientos-respaldo-{date.today().isoformat()}.json"
+        return JSONResponse(leer_todo(), headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+    @app.post("/api/importar", response_model=Datos)
+    def importar(data: Datos):
+        """Reemplaza todos los datos con un respaldo (también acepta el de la versión de navegador)."""
+        ids = {i.id for i in data.inversiones}
+        huerfanos = [m.id for m in data.movimientos if m.invId not in ids]
+        if huerfanos:
+            raise HTTPException(400, f"{len(huerfanos)} registro(s) apuntan a inversiones inexistentes")
+        with db.conexion() as con:
+            con.execute("DELETE FROM movimientos")
+            con.execute("DELETE FROM inversiones")
+            con.executemany("INSERT INTO inversiones VALUES (?, ?, ?, ?, ?, ?)",
+                            [(i.id, i.nombre, i.institucion, i.monto, i.fecha.isoformat(), i.tasa)
+                             for i in data.inversiones])
+            con.executemany("INSERT INTO movimientos VALUES (?, ?, ?, ?, ?, ?)",
+                            [(m.id, m.invId, m.tipo, m.fecha.isoformat(), m.monto, m.creado)
+                             for m in data.movimientos])
+        return leer_todo()
+
+    app.mount("/static", StaticFiles(directory=RAIZ / "static"), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def inicio():
+        return FileResponse(RAIZ / "static" / "index.html")
+
+    return app
+
+
+app = create_app()
