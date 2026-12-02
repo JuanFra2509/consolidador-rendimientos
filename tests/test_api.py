@@ -18,7 +18,8 @@ def nueva_inversion(client, **extra):
 
 
 def test_inicio_vacio_y_pagina(client):
-    assert client.get("/api/datos").json() == {"inversiones": [], "movimientos": []}
+    assert client.get("/api/datos").json() == {"inversiones": [], "movimientos": [], "deudas": [],
+                                               "movimientosDeuda": [], "transacciones": []}
     assert "Consolidador" in client.get("/").text
 
 

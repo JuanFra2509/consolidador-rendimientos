@@ -1,4 +1,4 @@
-"""Servidor local del Consolidador de Rendimientos."""
+"""Servidor local del Consolidador financiero."""
 import os
 import time
 import uuid
@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import rutas_deudas, rutas_flujo
 from .db import Database
 from .models import Datos, Inversion, InversionIn, Movimiento, MovimientoIn
 
@@ -27,7 +28,7 @@ def _movimiento(row) -> dict:
 
 def create_app(ruta_db: Path | str | None = None) -> FastAPI:
     db = Database(ruta_db or os.environ.get("CONSOLIDADOR_DB", DB_POR_DEFECTO))
-    app = FastAPI(title="Consolidador de Rendimientos")
+    app = FastAPI(title="Consolidador financiero")
 
     def fecha_inversion(con, inv_id: str) -> str:
         row = con.execute("SELECT fecha FROM inversiones WHERE id = ?", (inv_id,)).fetchone()
@@ -39,8 +40,14 @@ def create_app(ruta_db: Path | str | None = None) -> FastAPI:
         with db.conexion() as con:
             inv = con.execute("SELECT * FROM inversiones ORDER BY rowid").fetchall()
             mov = con.execute("SELECT * FROM movimientos ORDER BY fecha, creado").fetchall()
+            deu = con.execute("SELECT * FROM deudas ORDER BY rowid").fetchall()
+            mdeu = con.execute("SELECT * FROM movimientos_deuda ORDER BY fecha, creado").fetchall()
+            tra = con.execute("SELECT * FROM transacciones ORDER BY fecha, creado").fetchall()
         return {"inversiones": [_inversion(r) for r in inv],
-                "movimientos": [_movimiento(r) for r in mov]}
+                "movimientos": [_movimiento(r) for r in mov],
+                "deudas": [rutas_deudas.deuda_dict(r) for r in deu],
+                "movimientosDeuda": [rutas_deudas.mov_deuda_dict(r) for r in mdeu],
+                "transacciones": [rutas_flujo.transaccion_dict(r) for r in tra]}
 
     @app.get("/api/datos", response_model=Datos)
     def datos():
@@ -96,19 +103,30 @@ def create_app(ruta_db: Path | str | None = None) -> FastAPI:
     def importar(data: Datos):
         """Reemplaza todos los datos con un respaldo (también acepta el de la versión de navegador)."""
         ids = {i.id for i in data.inversiones}
-        huerfanos = [m.id for m in data.movimientos if m.invId not in ids]
+        ids_deuda = {d.id for d in data.deudas}
+        huerfanos = ([m.id for m in data.movimientos if m.invId not in ids] +
+                     [m.id for m in data.movimientosDeuda if m.deudaId not in ids_deuda])
         if huerfanos:
             raise HTTPException(400, f"{len(huerfanos)} registro(s) apuntan a inversiones inexistentes")
         with db.conexion() as con:
-            con.execute("DELETE FROM movimientos")
-            con.execute("DELETE FROM inversiones")
+            for tabla in ("movimientos", "inversiones", "movimientos_deuda", "deudas", "transacciones"):
+                con.execute(f"DELETE FROM {tabla}")
             con.executemany("INSERT INTO inversiones VALUES (?, ?, ?, ?, ?, ?)",
                             [(i.id, i.nombre, i.institucion, i.monto, i.fecha.isoformat(), i.tasa)
                              for i in data.inversiones])
             con.executemany("INSERT INTO movimientos VALUES (?, ?, ?, ?, ?, ?)",
                             [(m.id, m.invId, m.tipo, m.fecha.isoformat(), m.monto, m.creado)
                              for m in data.movimientos])
+            con.executemany(rutas_deudas.SQL_INSERT,
+                            [rutas_deudas._fila(d.model_dump()) for d in data.deudas])
+            con.executemany(rutas_deudas.SQL_INSERT_MOV,
+                            [{**m.model_dump(), "fecha": str(m.fecha)} for m in data.movimientosDeuda])
+            con.executemany(rutas_flujo.SQL_INSERT,
+                            [{**t.model_dump(), "fecha": str(t.fecha)} for t in data.transacciones])
         return leer_todo()
+
+    app.include_router(rutas_deudas.crear_router(db))
+    app.include_router(rutas_flujo.crear_router(db))
 
     app.mount("/static", StaticFiles(directory=RAIZ / "static"), name="static")
 

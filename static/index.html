@@ -3,21 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Consolidador de Rendimientos</title>
+<title>Consolidador Financiero</title>
 <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
 <header>
-  <h1>Consolidador de Rendimientos</h1>
+  <h1>Consolidador Financiero</h1>
   <div class="toolbar">
-    <button class="primary" onclick="openInst()">+ Nueva inversión</button>
     <button onclick="exportar()">Exportar respaldo</button>
     <button onclick="document.getElementById('imp').click()">Importar respaldo</button>
     <input id="imp" type="file" accept="application/json" hidden onchange="importar(this)">
   </div>
 </header>
+<nav class="tabs">
+  <a href="#inversiones">Inversiones</a>
+  <a href="#deudas">Deudas</a>
+  <a href="#flujo">Ingresos y egresos</a>
+</nav>
 
 <main>
+<div class="pestana" data-pestana="inversiones">
+  <div class="sec-head"><h2>Inversiones</h2><button class="primary" onclick="openInst()">+ Nueva inversión</button></div>
   <section class="kpis" id="kpis"></section>
 
   <section class="card">
@@ -64,7 +70,93 @@
     <div id="pRes" style="margin-top:14px"></div>
   </section>
 
-  <section id="instList" style="display:grid;gap:16px"></section>
+  <section id="instList" class="pila"></section>
+</div>
+
+<!-- ==================== DEUDAS ==================== -->
+<div class="pestana" data-pestana="deudas" hidden>
+  <div class="sec-head"><h2>Deudas</h2><button class="primary" onclick="abrirDeuda()">+ Nueva deuda</button></div>
+  <section class="kpis" id="dKpis"></section>
+
+  <section class="card">
+    <h2>Registrar pago o movimiento</h2>
+    <form class="grid" id="fMovDeuda" onsubmit="guardarMovDeuda(event)">
+      <label>Deuda <select id="mdDeuda" required></select></label>
+      <label>Tipo
+        <select id="mdTipo" onchange="etiquetaMovDeuda()">
+          <option value="pago">Pago que hice</option>
+          <option value="cargo">Nueva compra o cargo</option>
+          <option value="saldo">Saldo según estado de cuenta</option>
+        </select>
+      </label>
+      <label>Fecha <input type="date" id="mdFecha" required></label>
+      <label id="mdMontoLbl"><span>Monto pagado</span> <input type="number" id="mdMonto" step="0.01" min="0" required></label>
+      <button class="primary" type="submit">Guardar</button>
+    </form>
+    <p class="muted" style="margin:10px 0 0">Registra tus pagos y compras. Cuando llegue tu estado de cuenta, captura el saldo que indica:
+      la diferencia contra lo esperado se cuenta como intereses y comisiones.</p>
+  </section>
+
+  <section class="card">
+    <h2>Plan de pagos</h2>
+    <form class="grid" onsubmit="event.preventDefault()">
+      <label>¿Cuánto puedes pagar al mes en total? <input type="number" id="planPresupuesto" step="100" min="0" oninput="planProgramado()"></label>
+    </form>
+    <div class="muted" id="planHint" style="margin-top:8px"></div>
+    <div id="planRes" style="margin-top:14px"></div>
+  </section>
+
+  <section id="deudaList" class="pila"></section>
+</div>
+
+<!-- ==================== INGRESOS Y EGRESOS ==================== -->
+<div class="pestana" data-pestana="flujo" hidden>
+  <div class="sec-head">
+    <h2>Ingresos y egresos</h2>
+    <div class="mes-nav">
+      <button type="button" onclick="moverMes(-1)" aria-label="Mes anterior">‹</button>
+      <input type="month" id="fMes" onchange="renderFlujo()">
+      <button type="button" onclick="moverMes(1)" aria-label="Mes siguiente">›</button>
+    </div>
+  </div>
+  <section class="kpis" id="fKpis"></section>
+
+  <section class="card">
+    <h2 id="fFormTitulo">Registrar ingreso o egreso</h2>
+    <form class="grid" id="fTrans" onsubmit="guardarTrans(event)">
+      <label>Tipo
+        <select id="tTipo" onchange="sugerirCategorias()">
+          <option value="egreso">Egreso (gasto)</option>
+          <option value="ingreso">Ingreso</option>
+        </select>
+      </label>
+      <label>Fecha <input type="date" id="tFecha" required></label>
+      <label>Categoría <input id="tCategoria" list="tCategorias" required placeholder="ej. Comida"></label>
+      <datalist id="tCategorias"></datalist>
+      <label>Descripción (opcional) <input id="tDescripcion" maxlength="200"></label>
+      <label>Monto <input type="number" id="tMonto" step="0.01" min="0.01" required></label>
+      <div class="toolbar">
+        <button class="primary" type="submit" id="tGuardar">Guardar</button>
+        <button type="button" id="tCancelar" onclick="cancelarEdicionTrans()" hidden>Cancelar</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Cuenta T del mes</h2>
+    <div id="cuentaT"></div>
+  </section>
+
+  <section class="card">
+    <h2>Egresos por categoría</h2>
+    <div id="fCategorias"></div>
+  </section>
+
+  <section class="card">
+    <h2>Historial mensual</h2>
+    <div id="fHistorial"></div>
+  </section>
+</div>
 </main>
 
 <dialog id="dInst">
@@ -90,6 +182,48 @@
   </form>
 </dialog>
 
-<script src="/static/app.js"></script>
+<dialog id="dDeuda">
+  <form method="dialog" onsubmit="guardarDeuda(event)">
+    <h2 id="dDeudaTitulo">Nueva deuda</h2>
+    <div style="display:grid;gap:10px">
+      <div class="seg" id="dTipoSeg">
+        <button type="button" data-t="tarjeta" class="on">Tarjeta de crédito</button>
+        <button type="button" data-t="prestamo">Préstamo personal</button>
+      </div>
+      <label>Nombre (ej. “Tarjeta Oro” o “Préstamo nómina”) <input id="dNombre" required></label>
+      <label>Institución <input id="dInstitucion" list="bancos" required></label>
+      <datalist id="bancos">
+        <option>BBVA</option><option>Banamex</option><option>Santander</option><option>Banorte</option>
+        <option>HSBC</option><option>Banco Azteca</option><option>Nu</option><option>Mercado Pago</option>
+        <option>Coppel</option><option>Liverpool</option><option>Didi</option><option>Rappi</option><option>Klar</option><option>Stori</option>
+      </datalist>
+      <div class="dos">
+        <label>Saldo pendiente <input id="dSaldo" type="number" step="0.01" min="0" required></label>
+        <label>A la fecha <input id="dFecha" type="date" required></label>
+      </div>
+      <div class="dos">
+        <label>Tasa de interés anual (%) <input id="dTasa" type="number" step="0.01" min="0" required></label>
+        <label id="dMinimoLbl"><span>Pago mínimo mensual</span> <input id="dMinimo" type="number" step="0.01" min="0" required></label>
+      </div>
+      <div class="dos">
+        <label id="dLimiteLbl">Límite de crédito (opcional) <input id="dLimite" type="number" step="0.01" min="0"></label>
+        <label>Día de pago (opcional) <input id="dDia" type="number" min="1" max="31" placeholder="ej. 15"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="dIva" checked> Cobra IVA sobre los intereses (casi siempre sí)</label>
+      <p class="muted" style="margin:0">La tasa anual viene en tu estado de cuenta o contrato como “tasa de interés ordinaria anual”. No uses el CAT.</p>
+    </div>
+    <div class="actions">
+      <button type="button" onclick="dDeuda.close()">Cancelar</button>
+      <button class="primary" type="submit">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/js/comun.js"></script>
+<script src="/static/js/graficas.js"></script>
+<script src="/static/js/inversiones.js"></script>
+<script src="/static/js/deudas.js"></script>
+<script src="/static/js/flujo.js"></script>
+<script>iniciar();</script>
 </body>
 </html>

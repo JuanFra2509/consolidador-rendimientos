@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   color-scheme: light;
   --bg: #f6f6f4;
@@ -75,3 +76,69 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; }
 .seg button.on { background: var(--accent); color: #fff; }
+
+/* ---------- Pestañas y estructura ---------- */
+nav.tabs { max-width: 1100px; margin: 0 auto; padding: 4px 16px 0; display: flex; gap: 4px;
+  border-bottom: 1px solid var(--border); overflow-x: auto; }
+nav.tabs a { padding: 10px 14px; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent;
+  white-space: nowrap; font-weight: 550; }
+nav.tabs a:hover { color: var(--text); }
+nav.tabs a.on { color: var(--text); border-bottom-color: var(--accent); }
+.pestana { display: grid; gap: 16px; }
+.pestana[hidden] { display: none; }
+.pila { display: grid; gap: 16px; }
+.sec-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 8px; }
+.sec-head h2 { margin: 0; font-size: 20px; }
+.dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+label.check { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
+label.check input { width: auto; }
+.mes-nav { display: flex; gap: 6px; align-items: center; }
+.mes-nav input { width: auto; }
+.mes-nav button { padding: 6px 12px; font-size: 18px; line-height: 1; }
+.alerta { border: 1px solid var(--neg); border-radius: 10px; padding: 12px 14px; color: var(--text); }
+.badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--accent);
+  color: #fff; font-weight: 600; vertical-align: middle; margin-left: 6px; }
+
+/* ---------- Plan de pagos ---------- */
+.estrategias { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.estrategia { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.estrategia.mejor { border-color: var(--accent); border-width: 2px; padding: 13px 15px; }
+.estrategia h3 { margin: 0 0 4px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.estrategia .val { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.estrategia dl { display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 8px 0 0; font-size: 13px; }
+.estrategia dt { color: var(--text-2); }
+.estrategia dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+details summary { cursor: pointer; color: var(--accent); margin: 12px 0 8px; }
+
+/* ---------- Cuenta T ---------- */
+.cuenta-t { display: grid; grid-template-columns: 1fr 1fr; border-top: 2px solid var(--text); }
+.cuenta-t > div { padding: 0 0 4px; min-width: 0; }
+.cuenta-t > div:first-child { border-right: 2px solid var(--text); padding-right: 14px; }
+.cuenta-t > div:last-child { padding-left: 14px; }
+.cuenta-t h3 { font-size: 14px; margin: 8px 0 6px; text-align: center; text-transform: uppercase; letter-spacing: .04em; }
+.t-item { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 6px 0;
+  border-bottom: 1px dashed var(--border); font-size: 14px; }
+.t-item .det { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-item .det small { color: var(--text-2); }
+.t-item .monto { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.t-item button.link { padding: 2px 4px; }
+.t-total { display: flex; justify-content: space-between; font-weight: 650; padding-top: 8px; margin-top: 4px;
+  border-top: 3px double var(--text); font-variant-numeric: tabular-nums; }
+.t-saldo { text-align: center; margin-top: 14px; font-size: 15px; }
+.t-saldo b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.barra-cat { display: grid; grid-template-columns: minmax(90px, 160px) 1fr 140px; gap: 10px; align-items: center;
+  padding: 5px 0; font-size: 14px; }
+.barra-cat .pista { background: var(--grid); border-radius: 4px; height: 10px; overflow: hidden; }
+.barra-cat .relleno { background: var(--s1); height: 100%; border-radius: 4px; }
+.barra-cat .cifra { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+@media (max-width: 640px) {
+  .cuenta-t { grid-template-columns: 1fr; }
+  .cuenta-t > div:first-child { border-right: 0; padding-right: 0; border-bottom: 2px solid var(--text); padding-bottom: 10px; }
+  .cuenta-t > div:last-child { padding-left: 0; }
+  .dos { grid-template-columns: 1fr; }
+  .barra-cat { grid-template-columns: 1fr auto; gap: 4px 10px; }
+  .barra-cat .pista { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Evita que tablas anchas estiren la página: hacen scroll dentro de su recuadro */
+main > *, .pestana > *, .pila > *, .card { min-width: 0; }
