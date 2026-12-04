@@ -24,6 +24,7 @@ class _Deuda:
     tasa: float
     pago_minimo: float
     iva: bool
+    cuotas_restantes: int | None = None  # préstamos con plazo conocido
     intereses: float = 0.0
     pagado: float = 0.0
     mes_liquidada: int | None = None
@@ -53,13 +54,14 @@ def pago_minimo_total(deudas: list[dict]) -> float:
     for d in deudas:
         if d["saldo"] > CENTAVO:
             saldo = d["saldo"] * (1 + d["tasa"] / 100 / 12 * (1 + IVA if d.get("iva", True) else 1))
-            total += min(d["pagoMinimo"], saldo)
+            ultima = d.get("pagosRestantes") is not None and d["pagosRestantes"] <= 1
+            total += saldo if ultima else min(d["pagoMinimo"], saldo)
     return round(total, 2)
 
 
 def simular(deudas: list[dict], presupuesto: float, estrategia: str, inicio: date) -> dict:
     ds = [_Deuda(d["id"], d["nombre"], d["tipo"], float(d["saldo"]), float(d["tasa"]),
-                 float(d["pagoMinimo"]), bool(d.get("iva", True))) for d in deudas]
+                 float(d["pagoMinimo"]), bool(d.get("iva", True)), d.get("pagosRestantes")) for d in deudas]
     activas = lambda: [d for d in ds if d.saldo > CENTAVO]
     prioridad = _prioridad(estrategia)
     # El orden se fija con los saldos iniciales (así funciona la bola de nieve clásica)
@@ -81,7 +83,11 @@ def simular(deudas: list[dict], presupuesto: float, estrategia: str, inicio: dat
         # Mínimos / mensualidades
         disponible = presupuesto
         for d in activas():
-            p = min(d.pago_minimo, d.saldo)
+            # En la última mensualidad de un préstamo con plazo conocido se liquida lo que quede
+            ultima = d.cuotas_restantes is not None and d.cuotas_restantes <= 1
+            p = d.saldo if ultima else min(d.pago_minimo, d.saldo)
+            if d.cuotas_restantes is not None:
+                d.cuotas_restantes -= 1
             if estrategia != "minimos":
                 p = min(p, disponible)
             d.saldo -= p

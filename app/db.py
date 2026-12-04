@@ -33,7 +33,9 @@ CREATE TABLE IF NOT EXISTS deudas (
     pago_minimo REAL NOT NULL,
     iva         INTEGER NOT NULL DEFAULT 1,
     limite      REAL,
-    dia_pago    INTEGER
+    dia_pago    INTEGER,
+    num_pagos   INTEGER,
+    pagos_hechos INTEGER
 );
 CREATE TABLE IF NOT EXISTS movimientos_deuda (
     id        TEXT PRIMARY KEY,
@@ -58,12 +60,23 @@ CREATE INDEX IF NOT EXISTS idx_trans_fecha ON transacciones(fecha);
 """
 
 
+# Columnas agregadas después de la primera versión: se añaden a bases de datos existentes
+MIGRACIONES = [
+    ("deudas", "num_pagos", "INTEGER"),
+    ("deudas", "pagos_hechos", "INTEGER"),
+]
+
+
 class Database:
     def __init__(self, ruta: Path):
         self.ruta = Path(ruta)
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
         with self.conexion() as con:
             con.executescript(ESQUEMA)
+            for tabla, columna, tipo in MIGRACIONES:
+                existentes = {r["name"] for r in con.execute(f"PRAGMA table_info({tabla})")}
+                if columna not in existentes:
+                    con.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}")
 
     @contextmanager
     def conexion(self):

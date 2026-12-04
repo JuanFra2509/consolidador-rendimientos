@@ -4,16 +4,16 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
-from . import planificador
+from . import calculos, planificador
 from .db import Database
-from .models import Deuda, DeudaIn, MovDeuda, MovDeudaIn, PlanIn
+from .models import CalculoPrestamoIn, CalculoTarjetaIn, Deuda, DeudaIn, MovDeuda, MovDeudaIn, PlanIn
 
 
 def deuda_dict(row) -> dict:
     return {"id": row["id"], "nombre": row["nombre"], "institucion": row["institucion"],
             "tipo": row["tipo"], "saldo": row["saldo"], "fecha": row["fecha"], "tasa": row["tasa"],
             "pagoMinimo": row["pago_minimo"], "iva": bool(row["iva"]), "limite": row["limite"],
-            "diaPago": row["dia_pago"]}
+            "diaPago": row["dia_pago"], "numPagos": row["num_pagos"], "pagosHechos": row["pagos_hechos"]}
 
 
 def mov_deuda_dict(row) -> dict:
@@ -25,8 +25,9 @@ def _fila(d: dict) -> dict:
     return {**d, "fecha": str(d["fecha"]), "iva": int(d["iva"])}
 
 
-SQL_INSERT = ("INSERT INTO deudas (id, nombre, institucion, tipo, saldo, fecha, tasa, pago_minimo, iva, limite, dia_pago) "
-              "VALUES (:id, :nombre, :institucion, :tipo, :saldo, :fecha, :tasa, :pagoMinimo, :iva, :limite, :diaPago)")
+SQL_INSERT = ("INSERT INTO deudas (id, nombre, institucion, tipo, saldo, fecha, tasa, pago_minimo, iva, limite, "
+              "dia_pago, num_pagos, pagos_hechos) VALUES (:id, :nombre, :institucion, :tipo, :saldo, :fecha, :tasa, "
+              ":pagoMinimo, :iva, :limite, :diaPago, :numPagos, :pagosHechos)")
 SQL_INSERT_MOV = ("INSERT INTO movimientos_deuda (id, deuda_id, tipo, fecha, monto, creado) "
                   "VALUES (:id, :deudaId, :tipo, :fecha, :monto, :creado)")
 
@@ -58,7 +59,7 @@ def crear_router(db: Database) -> APIRouter:
                 raise HTTPException(400, f"Hay registros desde {primero}; la fecha del saldo inicial no puede ser posterior")
             con.execute("UPDATE deudas SET nombre=:nombre, institucion=:institucion, tipo=:tipo, saldo=:saldo, "
                         "fecha=:fecha, tasa=:tasa, pago_minimo=:pagoMinimo, iva=:iva, limite=:limite, "
-                        "dia_pago=:diaPago WHERE id=:id", _fila(d))
+                        "dia_pago=:diaPago, num_pagos=:numPagos, pagos_hechos=:pagosHechos WHERE id=:id", _fila(d))
         return d
 
     @r.delete("/deudas/{deuda_id}", status_code=204)
@@ -87,5 +88,16 @@ def crear_router(db: Database) -> APIRouter:
     def plan(data: PlanIn):
         """Compara avalancha, bola de nieve y solo mínimos con los saldos enviados."""
         return planificador.plan([d.model_dump() for d in data.deudas], data.presupuesto, data.inicio)
+
+    @r.post("/calcular-tasa/prestamo")
+    def calcular_prestamo(data: CalculoPrestamoIn):
+        try:
+            return calculos.tasa_prestamo(data.montoPrestado, data.cuota, data.numPagos, data.pagosHechos)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+    @r.post("/calcular-tasa/tarjeta")
+    def calcular_tarjeta(data: CalculoTarjetaIn):
+        return calculos.tasa_tarjeta(data.intereses, data.saldo)
 
     return r

@@ -202,8 +202,37 @@
         <label>A la fecha <input id="dFecha" type="date" required></label>
       </div>
       <div class="dos">
-        <label>Tasa de interés anual (%) <input id="dTasa" type="number" step="0.01" min="0" required></label>
         <label id="dMinimoLbl"><span>Pago mínimo mensual</span> <input id="dMinimo" type="number" step="0.01" min="0" required></label>
+        <label>Tasa de interés anual (%) <input id="dTasa" type="number" step="0.01" min="0" required></label>
+      </div>
+      <div class="dos" id="dPlazo">
+        <label>Número total de pagos <input id="dNumPagos" type="number" min="1" max="600" step="1" placeholder="ej. 12"></label>
+        <label>Pagos que ya hiciste <input id="dPagosHechos" type="number" min="0" max="600" step="1" placeholder="ej. 5"></label>
+      </div>
+      <div>
+        <button type="button" class="link" style="padding-left:0" onclick="toggleCalc()">¿No sabes tu tasa? Calcúlala</button>
+        <div class="calc" id="calcBox" hidden>
+          <div id="calcPrestamo">
+            <p class="muted" style="margin:0 0 8px">Con los datos de tu préstamo calculamos la tasa real y lo que de verdad debes de capital.</p>
+            <div class="dos">
+              <label>Monto que te prestaron <input id="cMonto" type="number" step="0.01" min="0"></label>
+              <label>Cuota mensual <input id="cCuota" type="number" step="0.01" min="0"></label>
+            </div>
+            <div class="dos" style="margin-top:10px">
+              <label>Número total de pagos <input id="cNum" type="number" min="1" step="1"></label>
+              <label>Pagos que ya hiciste <input id="cHechos" type="number" min="0" step="1" value="0"></label>
+            </div>
+          </div>
+          <div id="calcTarjeta">
+            <p class="muted" style="margin:0 0 8px">En tu estado de cuenta busca cuánto te cobraron de intereses (súmale el IVA de intereses) y el saldo del corte anterior.</p>
+            <div class="dos">
+              <label>Intereses + IVA del mes <input id="cIntereses" type="number" step="0.01" min="0"></label>
+              <label>Saldo del corte anterior <input id="cSaldo" type="number" step="0.01" min="0"></label>
+            </div>
+          </div>
+          <div class="toolbar" style="margin-top:10px"><button type="button" onclick="calcularTasa()">Calcular</button></div>
+          <div id="calcRes"></div>
+        </div>
       </div>
       <div class="dos">
         <label id="dLimiteLbl">Límite de crédito (opcional) <input id="dLimite" type="number" step="0.01" min="0"></label>

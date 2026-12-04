@@ -142,3 +142,9 @@ details summary { cursor: pointer; color: var(--accent); margin: 12px 0 8px; }
 
 /* Evita que tablas anchas estiren la página: hacen scroll dentro de su recuadro */
 main > *, .pestana > *, .pila > *, .card { min-width: 0; }
+
+/* ---------- Calculadora de tasa ---------- */
+.calc { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 6px; background: var(--bg); }
+.calc-res { margin-top: 10px; font-size: 14px; display: grid; gap: 4px; }
+.calc-res .grande { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+dialog { max-height: calc(100vh - 32px); overflow-y: auto; }

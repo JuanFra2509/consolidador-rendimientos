@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 TipoMovimiento = Literal["saldo", "deposito", "retiro"]
 TipoDeuda = Literal["tarjeta", "prestamo"]
@@ -48,6 +48,14 @@ class DeudaIn(BaseModel):
     iva: bool = True
     limite: Optional[float] = Field(default=None, ge=0)
     diaPago: Optional[int] = Field(default=None, ge=1, le=31)
+    numPagos: Optional[int] = Field(default=None, ge=1, le=600, description="Total de mensualidades del préstamo")
+    pagosHechos: Optional[int] = Field(default=None, ge=0, le=600, description="Mensualidades ya pagadas a la fecha del saldo")
+
+    @model_validator(mode="after")
+    def _pagos_coherentes(self):
+        if self.numPagos is not None and (self.pagosHechos or 0) > self.numPagos:
+            raise ValueError("Los pagos hechos no pueden ser más que el total de pagos")
+        return self
 
 
 class Deuda(DeudaIn):
@@ -98,9 +106,29 @@ class DeudaPlan(BaseModel):
     tasa: float = Field(ge=0)
     pagoMinimo: float = Field(ge=0)
     iva: bool = True
+    pagosRestantes: Optional[int] = Field(default=None, ge=0, le=600)
 
 
 class PlanIn(BaseModel):
     deudas: list[DeudaPlan]
     presupuesto: float = Field(ge=0, description="Total mensual disponible para pagar deudas")
     inicio: Optional[date] = None
+
+
+# ---------- Calculadora de tasa ----------
+class CalculoPrestamoIn(BaseModel):
+    montoPrestado: float = Field(gt=0, description="Lo que te prestaron (lo que recibiste)")
+    cuota: float = Field(gt=0, description="Monto de cada mensualidad")
+    numPagos: int = Field(ge=1, le=600)
+    pagosHechos: int = Field(default=0, ge=0, le=600)
+
+    @model_validator(mode="after")
+    def _coherente(self):
+        if self.pagosHechos > self.numPagos:
+            raise ValueError("Los pagos hechos no pueden ser más que el total de pagos")
+        return self
+
+
+class CalculoTarjetaIn(BaseModel):
+    intereses: float = Field(ge=0, description="Intereses + IVA cobrados en el estado de cuenta")
+    saldo: float = Field(gt=0, description="Saldo sobre el que se cobraron (saldo del corte anterior)")

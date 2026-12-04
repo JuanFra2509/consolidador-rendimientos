@@ -27,15 +27,40 @@ function calcDeuda(d) {
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.creado || 0) - (b.creado || 0));
   let saldo = d.saldo, pagado = 0, cargos = 0, intereses = 0;
   const filas = movs.map(m => {
-    let ajuste = null;
-    if (m.tipo === 'pago') { saldo -= m.monto; pagado += m.monto; }
+    let ajuste = null, interesPago = null;
+    if (m.tipo === 'pago' && d.tipo === 'prestamo' && m.monto >= d.pagoMinimo * 0.95) {
+      // Una mensualidad de préstamo primero cubre el interés del mes y el resto baja el capital
+      interesPago = Math.min(saldo * tasaMensual(d), m.monto);
+      saldo -= m.monto - interesPago; pagado += m.monto; intereses += interesPago;
+    } else if (m.tipo === 'pago') { saldo -= m.monto; pagado += m.monto; }
     else if (m.tipo === 'cargo') { saldo += m.monto; cargos += m.monto; }
     else { ajuste = m.monto - saldo; intereses += ajuste; saldo = m.monto; }
-    return { ...m, ajuste, saldo };
+    return { ...m, ajuste, interesPago, saldo };
   });
   saldo = Math.max(saldo, 0);
   return { filas, saldo, pagado, cargos, intereses, interesMes: saldo * tasaMensual(d),
-    minimo: Math.min(d.pagoMinimo, saldo * (1 + tasaMensual(d))) };
+    minimo: Math.min(d.pagoMinimo, saldo * (1 + tasaMensual(d))), plazo: plazoPrestamo(d, movs, saldo) };
+}
+
+// Avance de un préstamo con número de pagos conocido.
+// Cada pago registrado de al menos 95% de la mensualidad cuenta como una mensualidad.
+function plazoPrestamo(d, movs, saldo) {
+  if (d.tipo !== 'prestamo' || !d.numPagos) return null;
+  const registradas = movs.filter(m => m.tipo === 'pago' && m.monto >= d.pagoMinimo * 0.95).length;
+  const hechos = Math.min((d.pagosHechos || 0) + registradas, d.numPagos);
+  const restantes = saldo > 0.004 ? d.numPagos - hechos : 0;
+  const totalRestante = restantes * d.pagoMinimo;
+  let fin = null;
+  if (restantes > 0) {
+    const prox = proximoPago(d.diaPago);
+    const base = prox ? prox.fecha.slice(0, 7) : sumarMesYM(today().slice(0, 7), 1);
+    fin = sumarMesYM(base, restantes - 1);
+  }
+  return { hechos, restantes, totalRestante, interesesPorPagar: Math.max(totalRestante - saldo, 0), fin };
+}
+function sumarMesYM(ym, n) {
+  const [y, m] = ym.split('-').map(Number), t = y * 12 + m - 1 + n;
+  return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`;
 }
 
 function proximoPago(dia) {
@@ -95,7 +120,8 @@ function renderDeudaLista(res) {
       <td>${fDate(f.fecha)}</td>
       <td class="l">${{ pago: 'Pago', cargo: 'Cargo / compra', saldo: 'Estado de cuenta' }[f.tipo]}</td>
       <td class="${f.tipo === 'pago' ? 'pos' : ''}">${f.tipo === 'pago' ? '−' : f.tipo === 'cargo' ? '+' : ''}${money(f.monto)}</td>
-      <td>${f.ajuste == null ? '' : `<span class="${f.ajuste > 0.004 ? 'neg' : ''}">${signed(f.ajuste)}</span> <span class="muted">intereses/comisiones</span>`}</td>
+      <td>${f.ajuste != null ? `<span class="${f.ajuste > 0.004 ? 'neg' : ''}">${signed(f.ajuste)}</span> <span class="muted">intereses/comisiones</span>`
+        : f.interesPago != null ? `<span class="muted">${money(f.interesPago)} intereses · ${money(f.monto - f.interesPago)} capital</span>` : ''}</td>
       <td>${money(f.saldo)}</td>
       <td><button class="link danger" onclick="borrarMovDeuda('${f.id}')" title="Eliminar">✕</button></td></tr>`).join('');
     return `<article class="card">
@@ -112,8 +138,12 @@ function renderDeudaLista(res) {
         <span class="chip">Saldo actual: <b>${money(r.saldo)}</b></span>
         <span class="chip">Pagado: <b class="pos">${money(r.pagado)}</b></span>
         ${r.cargos ? `<span class="chip">Nuevos cargos: <b>${money(r.cargos)}</b></span>` : ''}
-        ${r.intereses ? `<span class="chip">Intereses/comisiones: <b class="neg">${money(r.intereses)}</b></span>` : ''}
+        ${r.intereses ? `<span class="chip">${d.tipo === 'prestamo' ? 'Intereses pagados' : 'Intereses/comisiones'}: <b class="neg">${money(r.intereses)}</b></span>` : ''}
         <span class="chip">Interés este mes: <b>≈ ${money(r.interesMes)}</b></span>
+        ${r.plazo ? `<span class="chip">Avance: <b>pago ${r.plazo.hechos} de ${d.numPagos}</b></span>
+          ${r.plazo.restantes ? `<span class="chip">Te faltan: <b>${r.plazo.restantes} pago${r.plazo.restantes > 1 ? 's' : ''} de ${money(d.pagoMinimo)} = ${money(r.plazo.totalRestante)}</b></span>
+          <span class="chip">De eso son intereses: <b class="neg">≈ ${money(r.plazo.interesesPorPagar)}</b></span>
+          <span class="chip">Terminas en: <b>${fMes(r.plazo.fin)}</b></span>` : ''}` : ''}
         ${uso != null ? `<span class="chip">Uso: <b class="${uso > 0.3 ? 'neg' : ''}">${pct(uso, 0)} de ${money(d.limite)}</b></span>` : ''}
         ${prox && r.saldo > 0 ? `<span class="chip">Próximo pago: <b>${fDate(prox.fecha)}</b> ${prox.dias === 0 ? '(hoy)' : `(en ${prox.dias} día${prox.dias > 1 ? 's' : ''})`}</span>` : ''}
         ${r.saldo <= 0.004 ? '<span class="chip"><b class="pos">Liquidada</b></span>' : ''}
@@ -148,7 +178,8 @@ function planProgramado(res) {
   const cuerpo = {
     presupuesto, inicio: today(),
     deudas: res.filter(x => x.r.saldo > 0.004).map(({ d, r }) => ({ id: d.id, nombre: d.nombre, tipo: d.tipo,
-      saldo: +r.saldo.toFixed(2), tasa: d.tasa, pagoMinimo: d.pagoMinimo, iva: d.iva })),
+      saldo: +r.saldo.toFixed(2), tasa: d.tasa, pagoMinimo: d.pagoMinimo, iva: d.iva,
+      pagosRestantes: r.plazo ? r.plazo.restantes : null })),
   };
   const clave = JSON.stringify(cuerpo);
   if (clave === planClave) return;
@@ -294,6 +325,10 @@ function ponerTipoDeuda(t) {
   document.querySelectorAll('#dTipoSeg button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   document.querySelector('#dMinimoLbl span').textContent = t === 'tarjeta' ? 'Pago mínimo mensual' : 'Mensualidad';
   document.getElementById('dLimiteLbl').hidden = t !== 'tarjeta';
+  document.getElementById('dPlazo').hidden = t !== 'prestamo';
+  document.getElementById('calcPrestamo').hidden = t !== 'prestamo';
+  document.getElementById('calcTarjeta').hidden = t !== 'tarjeta';
+  document.getElementById('calcRes').innerHTML = '';
 }
 document.getElementById('dTipoSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (b) ponerTipoDeuda(b.dataset.t);
@@ -312,6 +347,9 @@ function abrirDeuda(id) {
   document.getElementById('dLimite').value = d.limite ?? '';
   document.getElementById('dDia').value = d.diaPago ?? '';
   document.getElementById('dIva').checked = d.iva ?? true;
+  document.getElementById('dNumPagos').value = d.numPagos ?? '';
+  document.getElementById('dPagosHechos').value = d.pagosHechos ?? '';
+  document.getElementById('calcBox').hidden = true;
   dDeuda.showModal();
 }
 function guardarDeuda(e) {
@@ -325,6 +363,8 @@ function guardarDeuda(e) {
     tasa: num('dTasa'), pagoMinimo: num('dMinimo'),
     limite: tipoDeudaForm === 'tarjeta' ? num('dLimite') : null,
     diaPago: num('dDia'), iva: document.getElementById('dIva').checked,
+    numPagos: tipoDeudaForm === 'prestamo' ? num('dNumPagos') : null,
+    pagosHechos: tipoDeudaForm === 'prestamo' ? num('dPagosHechos') : null,
   };
   const id = editDeudaId;
   accion(() => id ? api('PUT', `/api/deudas/${id}`, data) : api('POST', '/api/deudas', data)).then(r => {
@@ -351,6 +391,68 @@ function guardarMovDeuda(e) {
 }
 function borrarMovDeuda(id) {
   if (confirm('¿Eliminar este registro?')) accion(() => api('DELETE', `/api/movimientos-deuda/${id}`));
+}
+
+/* ---------- Calculadora de tasa ---------- */
+let calcUltimo = null;
+function toggleCalc() {
+  const box = document.getElementById('calcBox');
+  box.hidden = !box.hidden;
+  if (box.hidden) return;
+  // Precarga lo que ya esté capturado en el formulario
+  const v = id => document.getElementById(id).value;
+  if (!v('cCuota')) document.getElementById('cCuota').value = v('dMinimo');
+  if (!v('cNum')) document.getElementById('cNum').value = v('dNumPagos');
+  if (v('dPagosHechos')) document.getElementById('cHechos').value = v('dPagosHechos');
+  if (!v('cSaldo')) document.getElementById('cSaldo').value = v('dSaldo');
+}
+async function calcularTasa() {
+  const num = id => parseFloat(document.getElementById(id).value);
+  const out = document.getElementById('calcRes');
+  try {
+    if (tipoDeudaForm === 'prestamo') {
+      const cuerpo = { montoPrestado: num('cMonto'), cuota: num('cCuota'), numPagos: parseInt(document.getElementById('cNum').value, 10),
+        pagosHechos: parseInt(document.getElementById('cHechos').value || '0', 10) };
+      if (!(cuerpo.montoPrestado > 0 && cuerpo.cuota > 0 && cuerpo.numPagos > 0)) throw new Error('Llena el monto prestado, la cuota y el número de pagos.');
+      const r = await api('POST', '/api/calcular-tasa/prestamo', cuerpo);
+      calcUltimo = { ...r, cuota: cuerpo.cuota, numPagos: cuerpo.numPagos, pagosHechos: cuerpo.pagosHechos };
+      out.innerHTML = `<div class="calc-res">
+        <div>Tasa real: <span class="grande">${r.tasaAnual.toFixed(2)}% anual</span> <span class="muted">(${r.tasaMensual.toFixed(2)}% mensual, ya con IVA)</span></div>
+        <div>En todo el préstamo pagas <b class="neg">${money(r.interesesTotales)}</b> de intereses.</div>
+        ${r.pagosRestantes ? `<div>Te faltan ${r.pagosRestantes} pagos = ${money(r.totalRestante)}. De eso, <b>${money(r.capitalPendiente)}</b> es capital
+          y <b class="neg">${money(r.interesesRestantes)}</b> son intereses.</div>
+          <div class="muted">Si liquidas hoy, en teoría pagarías alrededor de ${money(r.capitalPendiente)} (pide al banco tu saldo para liquidación).</div>` : '<div>Ya completaste todos los pagos.</div>'}
+        <div class="toolbar" style="margin-top:6px"><button type="button" class="primary" onclick="usarCalculo()">Usar estos datos</button></div>
+      </div>`;
+    } else {
+      const cuerpo = { intereses: num('cIntereses'), saldo: num('cSaldo') };
+      if (!(cuerpo.intereses >= 0 && cuerpo.saldo > 0)) throw new Error('Llena los intereses y el saldo del corte anterior.');
+      const r = await api('POST', '/api/calcular-tasa/tarjeta', cuerpo);
+      calcUltimo = r;
+      out.innerHTML = `<div class="calc-res">
+        <div>Tasa estimada: <span class="grande">${r.tasaAnual.toFixed(2)}% anual</span> <span class="muted">(${r.tasaMensual.toFixed(2)}% mensual, ya con IVA)</span></div>
+        <div class="muted">Es una estimación con un solo mes. Si tu tarjeta tiene tasa variable, revísala cada cierto tiempo.</div>
+        <div class="toolbar" style="margin-top:6px"><button type="button" class="primary" onclick="usarCalculo()">Usar esta tasa</button></div>
+      </div>`;
+    }
+  } catch (e) {
+    calcUltimo = null;
+    out.innerHTML = `<div class="alerta" style="margin-top:10px">${esc(e.message)}</div>`;
+  }
+}
+function usarCalculo() {
+  const c = calcUltimo; if (!c) return;
+  const set = (id, v) => { document.getElementById(id).value = v; };
+  set('dTasa', c.tasaAnual);
+  document.getElementById('dIva').checked = false; // la tasa calculada ya incluye IVA
+  if (tipoDeudaForm === 'prestamo') {
+    set('dSaldo', c.capitalPendiente);
+    set('dMinimo', c.cuota);
+    set('dNumPagos', c.numPagos);
+    set('dPagosHechos', c.pagosHechos);
+    set('dFecha', today());
+  }
+  document.getElementById('calcBox').hidden = true;
 }
 
 renderers.push(renderDeudas);

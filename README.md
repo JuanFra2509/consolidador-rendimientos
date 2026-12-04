@@ -47,6 +47,10 @@ La primera vez prepara el entorno (tarda un minuto). Después se abre el navegad
 | Avalancha | paga mínimos de todo y el sobrante va a la deuda con **tasa más alta** |
 | Bola de nieve | paga mínimos de todo y el sobrante va a la deuda con **saldo más pequeño** |
 | Intereses registrados | diferencia entre el saldo del estado de cuenta y el saldo esperado (inicial + cargos − pagos) |
+| Mensualidad de préstamo | primero cubre el interés del mes (saldo × tasa mensual) y el resto baja el capital |
+| Plazo del préstamo | pagos restantes = total − pagos hechos − mensualidades registradas; el plan termina en la última |
+| Calcular tasa (préstamo) | tasa mensual que hace que las cuotas igualen lo prestado; ya incluye IVA |
+| Calcular tasa (tarjeta) | intereses + IVA del mes ÷ saldo del corte anterior × 12 |
 
 ## Estructura
 
@@ -56,6 +60,7 @@ app/                 Servidor (FastAPI + SQLite)
   rutas_deudas.py    Deudas, pagos y plan de pagos
   rutas_flujo.py     Ingresos y egresos
   planificador.py    Simulación de avalancha / bola de nieve / mínimos
+  calculos.py        Calculadora de tasa real (préstamos y tarjetas)
   db.py              Esquema y conexión a la base de datos
   models.py          Validación de datos
 static/              Interfaz (HTML, CSS, JS sin dependencias)
@@ -64,7 +69,7 @@ static/              Interfaz (HTML, CSS, JS sin dependencias)
   js/inversiones.js  Pestaña de inversiones
   js/deudas.js       Pestaña de deudas y plan de pagos
   js/flujo.js        Pestaña de ingresos y egresos
-tests/               Pruebas de la API y del planificador
+tests/               Pruebas de la API, el planificador y la calculadora
 data/           Tu base de datos (ignorada por Git)
 ```
 
