@@ -239,9 +239,11 @@
         <label>Día de pago (opcional) <input id="dDia" type="number" min="1" max="31" placeholder="ej. 15"></label>
       </div>
       <label class="check"><input type="checkbox" id="dIva" checked> Cobra IVA sobre los intereses (casi siempre sí)</label>
-      <p class="muted" style="margin:0" id="dAyudaTarjeta">Del estado de cuenta: <b>saldo</b> = “pago para no generar intereses” (a la fecha de corte),
-        <b>pago mínimo</b> = el del periodo, <b>tasa</b> = “tasa de interés anual ordinaria” (no el CAT), y deja marcado el IVA.
-        Con el <b>límite de crédito</b> el plan calcula cómo baja tu pago mínimo cada mes.</p>
+      <p class="muted" style="margin:0" id="dAyudaTarjeta">Del estado de cuenta: <b>saldo</b> = “pago para no generar intereses” y <b>fecha</b> = la fecha de corte;
+        <b>pago mínimo</b> = el del periodo; <b>tasa</b> = “tasa de interés anual ordinaria” (no el CAT), con el IVA marcado.
+        Con el <b>límite de crédito</b> el plan calcula cómo baja tu pago mínimo cada mes.<br>
+        <b>¿Tienes compras a meses?</b> Usa como saldo el de “cargos regulares” y como mínimo el que no incluye meses; captura cada compra a meses
+        como préstamo personal con tasa 0 y la misma institución.</p>
       <p class="muted" style="margin:0" id="dAyudaPrestamo" hidden>La tasa viene en tu contrato o carátula como “tasa de interés anual” (no el CAT).
         Si no la tienes o tu app muestra “lo que falta pagar” con intereses incluidos, usa la calculadora.</p>
     </div>
