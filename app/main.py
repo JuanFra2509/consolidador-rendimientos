@@ -128,6 +128,14 @@ def create_app(ruta_db: Path | str | None = None) -> FastAPI:
     app.include_router(rutas_deudas.crear_router(db))
     app.include_router(rutas_flujo.crear_router(db))
 
+    @app.middleware("http")
+    async def sin_cache_en_interfaz(request, call_next):
+        """Obliga al navegador a revisar si hay una versión nueva de la interfaz (tras un git pull)."""
+        respuesta = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            respuesta.headers["Cache-Control"] = "no-cache"
+        return respuesta
+
     app.mount("/static", StaticFiles(directory=RAIZ / "static"), name="static")
 
     @app.get("/", include_in_schema=False)

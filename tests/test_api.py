@@ -87,3 +87,9 @@ def test_importar_rechaza_registros_huerfanos(client):
         {"id": "m1", "invId": "zzz", "tipo": "saldo", "fecha": "2026-11-12", "monto": 1, "creado": 1}]})
     assert r.status_code == 400
     assert client.get("/api/datos").json()["inversiones"][0]["id"] == inv["id"]
+
+
+def test_interfaz_sin_cache(client):
+    assert client.get("/").headers["cache-control"] == "no-cache"
+    assert client.get("/static/js/comun.js").headers["cache-control"] == "no-cache"
+    assert "cache-control" not in client.get("/api/datos").headers
