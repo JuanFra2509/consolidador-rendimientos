@@ -52,7 +52,7 @@ function plazoPrestamo(d, movs, saldo) {
   const totalRestante = restantes * d.pagoMinimo;
   let fin = null;
   if (restantes > 0) {
-    const prox = proximoPago(d.diaPago);
+    const prox = proximoPago(d);
     const base = prox ? prox.fecha.slice(0, 7) : sumarMesYM(today().slice(0, 7), 1);
     fin = sumarMesYM(base, restantes - 1);
   }
@@ -63,15 +63,21 @@ function sumarMesYM(ym, n) {
   return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`;
 }
 
-function proximoPago(dia) {
-  if (!dia) return null;
+// Próxima fecha de pago según el día de pago. Si ya registraste el pago de ese mes, pasa al siguiente.
+function proximoPago(d) {
+  if (!d.diaPago) return null;
   const hoy = new Date(toDay(today()) * 864e5);
-  for (let k = 0; k < 2; k++) {
-    const y = hoy.getUTCFullYear(), m = hoy.getUTCMonth() + k;
-    const ultimo = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-    const f = new Date(Date.UTC(y, m, Math.min(dia, ultimo)));
-    if (f >= hoy) return { fecha: f.toISOString().slice(0, 10), dias: Math.round((f - hoy) / 864e5) };
+  const fechaEnMes = (y, m) => new Date(Date.UTC(y, m, Math.min(d.diaPago, new Date(Date.UTC(y, m + 1, 0)).getUTCDate())));
+  let f = fechaEnMes(hoy.getUTCFullYear(), hoy.getUTCMonth());
+  if (f < hoy) f = fechaEnMes(hoy.getUTCFullYear(), hoy.getUTCMonth() + 1);
+  const pagos = state.movimientosDeuda.filter(m => m.deudaId === d.id && m.tipo === 'pago' &&
+    (d.tipo !== 'prestamo' || m.monto >= d.pagoMinimo * 0.95)).map(m => m.fecha.slice(0, 7)).sort();
+  const ultimoMesPagado = pagos.at(-1);
+  if (ultimoMesPagado && ultimoMesPagado >= f.toISOString().slice(0, 7)) {
+    const [y, m] = ultimoMesPagado.split('-').map(Number);
+    f = fechaEnMes(y, m); // m ya es el índice del mes siguiente (enero = 0)
   }
+  return { fecha: f.toISOString().slice(0, 10), dias: Math.round((f - hoy) / 864e5) };
 }
 
 function renderDeudas() {
@@ -113,8 +119,8 @@ function renderDeudaLista(res) {
       <button class="primary" onclick="abrirDeuda()">+ Agregar tarjeta o préstamo</button></div>`;
     return;
   }
-  el.innerHTML = res.map(({ d, r }) => {
-    const prox = proximoPago(d.diaPago);
+  const tarjeta = ({ d, r }) => {
+    const prox = proximoPago(d);
     const uso = d.tipo === 'tarjeta' && d.limite ? r.saldo / d.limite : null;
     const filas = r.filas.slice().reverse().map(f => `<tr>
       <td>${fDate(f.fecha)}</td>
@@ -140,7 +146,7 @@ function renderDeudaLista(res) {
         ${r.cargos ? `<span class="chip">Nuevos cargos: <b>${money(r.cargos)}</b></span>` : ''}
         ${r.intereses ? `<span class="chip">${d.tipo === 'prestamo' ? 'Intereses pagados' : 'Intereses/comisiones'}: <b class="neg">${money(r.intereses)}</b></span>` : ''}
         <span class="chip">Interés este mes: <b>≈ ${money(r.interesMes)}</b></span>
-        ${r.plazo ? `<span class="chip">Avance: <b>pago ${r.plazo.hechos} de ${d.numPagos}</b></span>
+        ${r.plazo ? `<span class="chip">Pagados: <b>${r.plazo.hechos} de ${d.numPagos}</b></span>
           ${r.plazo.restantes ? `<span class="chip">Te faltan: <b>${r.plazo.restantes} pago${r.plazo.restantes > 1 ? 's' : ''} de ${money(d.pagoMinimo)} = ${money(r.plazo.totalRestante)}</b></span>
           <span class="chip">De eso son intereses: <b class="neg">≈ ${money(r.plazo.interesesPorPagar)}</b></span>
           <span class="chip">Terminas en: <b>${fMes(r.plazo.fin)}</b></span>` : ''}` : ''}
@@ -152,7 +158,85 @@ function renderDeudaLista(res) {
         <thead><tr><th>Fecha</th><th class="l">Tipo</th><th>Monto</th><th>Diferencia</th><th>Saldo</th><th></th></tr></thead>
         <tbody>${filas}</tbody></table></div>` : '<p class="muted">Sin movimientos todavía. Registra tus pagos para ver cómo baja el saldo.</p>'}
     </article>`;
+  };
+
+  // Deudas de la misma institución (p. ej. varios préstamos de Mercado Pago) se agrupan con su total
+  const grupos = new Map();
+  res.forEach(x => {
+    const k = claveGrupo(x.d);
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(x);
+  });
+  el.innerHTML = [...grupos.entries()].map(([k, items]) =>
+    items.length < 2 ? tarjeta(items[0]) : grupoHtml(k, items, tarjeta)).join('');
+}
+
+const claveGrupo = d => d.institucion.trim().toLowerCase();
+
+function grupoHtml(clave, items, tarjeta) {
+  const activos = items.filter(x => x.r.saldo > 0.004);
+  const saldo = items.reduce((a, x) => a + x.r.saldo, 0);
+  const pagoMes = activos.reduce((a, x) => a + x.r.minimo, 0);
+  const conPlazo = activos.filter(x => x.r.plazo);
+  const porPagar = conPlazo.reduce((a, x) => a + x.r.plazo.totalRestante, 0);
+  const interesesPorPagar = conPlazo.reduce((a, x) => a + x.r.plazo.interesesPorPagar, 0);
+  const proximos = activos.map(x => proximoPago(x.d)).filter(Boolean).sort((a, b) => a.dias - b.dias);
+  const fines = conPlazo.map(x => x.r.plazo.fin).filter(Boolean).sort();
+  const prestamos = items.filter(x => x.d.tipo === 'prestamo').length, tarjetas = items.length - prestamos;
+  const cuenta = [prestamos && `${prestamos} préstamo${prestamos > 1 ? 's' : ''}`, tarjetas && `${tarjetas} tarjeta${tarjetas > 1 ? 's' : ''}`].filter(Boolean).join(' y ');
+  return `<section class="card grupo">
+    <div class="inst-head">
+      <div><div class="name" style="font-size:19px">${esc(items[0].d.institucion)}</div>
+        <div class="muted">${cuenta} · total consolidado</div></div>
+      ${activos.length ? `<button class="primary" onclick="abrirPagoGrupo('${esc(clave)}')">Registrar pago del mes</button>` : ''}
+    </div>
+    <div class="chips">
+      <span class="chip">Saldo total: <b>${money(saldo)}</b></span>
+      <span class="chip">Pago mensual combinado: <b>${money(pagoMes)}</b></span>
+      ${conPlazo.length ? `<span class="chip">Te falta pagar: <b>${money(porPagar)}</b></span>
+        <span class="chip">De eso son intereses: <b class="neg">≈ ${money(interesesPorPagar)}</b></span>` : ''}
+      ${proximos.length ? `<span class="chip">Próximo pago: <b>${fDate(proximos[0].fecha)}</b> ${proximos[0].dias === 0 ? '(hoy)' : `(en ${proximos[0].dias} día${proximos[0].dias > 1 ? 's' : ''})`}</span>` : ''}
+      ${fines.length ? `<span class="chip">Terminas todo en: <b>${fMes(fines.at(-1))}</b></span>` : ''}
+    </div>
+    <div class="pila grupo-items">${items.map(tarjeta).join('')}</div>
+  </section>`;
+}
+
+/* ---------- Pago del mes de un grupo ---------- */
+const dPagoGrupo = document.getElementById('dPagoGrupo');
+let pagoGrupoItems = [];
+function abrirPagoGrupo(clave) {
+  pagoGrupoItems = state.deudas.filter(d => claveGrupo(d) === clave)
+    .map(d => ({ d, r: calcDeuda(d) })).filter(x => x.r.saldo > 0.004);
+  document.getElementById('pgTitulo').textContent = `Pago del mes · ${pagoGrupoItems[0].d.institucion}`;
+  document.getElementById('pgFecha').value = today();
+  document.getElementById('pgFilas').innerHTML = pagoGrupoItems.map(({ d, r }, i) => {
+    const ultima = r.plazo && r.plazo.restantes === 1;
+    const sugerido = ultima ? r.saldo * (1 + tasaMensual(d)) : r.minimo;
+    return `<tr>
+      <td class="l"><label class="check"><input type="checkbox" checked data-i="${i}" onchange="totalPagoGrupo()"> ${esc(d.nombre)}</label>
+        <span class="muted">${d.tipo === 'prestamo' ? (r.plazo ? `pago ${r.plazo.hechos + 1} de ${d.numPagos}` : 'mensualidad') : 'pago mínimo'}</span></td>
+      <td><input type="number" step="0.01" min="0" value="${sugerido.toFixed(2)}" data-m="${i}" oninput="totalPagoGrupo()" style="max-width:130px;text-align:right"></td>
+    </tr>`;
   }).join('');
+  totalPagoGrupo();
+  dPagoGrupo.showModal();
+}
+function filasPagoGrupo() {
+  return pagoGrupoItems.map(({ d }, i) => ({
+    d, incluir: document.querySelector(`#pgFilas input[data-i="${i}"]`).checked,
+    monto: parseFloat(document.querySelector(`#pgFilas input[data-m="${i}"]`).value) || 0,
+  })).filter(x => x.incluir && x.monto > 0);
+}
+function totalPagoGrupo() {
+  document.getElementById('pgTotal').textContent = money(filasPagoGrupo().reduce((a, x) => a + x.monto, 0));
+}
+function guardarPagoGrupo(e) {
+  e.preventDefault();
+  const fecha = document.getElementById('pgFecha').value;
+  const movimientos = filasPagoGrupo().map(x => ({ deudaId: x.d.id, tipo: 'pago', fecha, monto: x.monto }));
+  if (!movimientos.length) { alert('Selecciona al menos una deuda con monto.'); return; }
+  accion(() => api('POST', '/api/movimientos-deuda/lote', { movimientos })).then(ok => { if (ok) dPagoGrupo.close(); });
 }
 
 /* ---------- Plan de pagos ---------- */

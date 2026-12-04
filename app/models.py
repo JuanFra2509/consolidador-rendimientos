@@ -74,6 +74,10 @@ class MovDeuda(MovDeudaIn):
     creado: int = 0
 
 
+class LoteMovDeudaIn(BaseModel):
+    movimientos: list[MovDeudaIn] = Field(min_length=1, max_length=100)
+
+
 # ---------- Ingresos y egresos ----------
 class TransaccionIn(BaseModel):
     tipo: TipoTransaccion

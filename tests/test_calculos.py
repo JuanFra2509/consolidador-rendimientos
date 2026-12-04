@@ -108,3 +108,28 @@ def test_api_calculadoras(client):
     assert malo.status_code == 400 and "Revisa" in malo.json()["detail"]
     t = client.post("/api/calcular-tasa/tarjeta", json={"intereses": 580, "saldo": 10000}).json()
     assert t["tasaAnual"] == 69.6
+
+
+def test_calculadora_con_caratula_mercado_pago():
+    # Carátula real: $4,000 a 12 mensualidades de $538.87 (total $6,466.44), 82% anual sin IVA.
+    # Mercado Pago cobra por días reales (primer periodo de 36 días), por eso el costo real
+    # equivalente mensual sale algo arriba de 82% + IVA = 95.12%.
+    r = tasa_prestamo(4000, 538.87, 12)
+    assert r["interesesTotales"] == pytest.approx(2466.44, abs=0.01)
+    assert 95.12 < r["tasaAnual"] < 101
+    assert amortizar(4000, r["tasaMensual"] / 100, 538.87, 12) == pytest.approx(0, abs=1)
+
+
+def test_lote_de_pagos_es_todo_o_nada(client):
+    a = client.post("/api/deudas", json={**PRESTAMO, "nombre": "Préstamo 1"}).json()
+    b = client.post("/api/deudas", json={**PRESTAMO, "nombre": "Préstamo 2", "fecha": "2026-12-03"}).json()
+    ok = client.post("/api/movimientos-deuda/lote", json={"movimientos": [
+        {"deudaId": a["id"], "tipo": "pago", "fecha": "2026-12-05", "monto": 538.87},
+        {"deudaId": b["id"], "tipo": "pago", "fecha": "2026-12-05", "monto": 412.10}]})
+    assert ok.status_code == 201 and len(ok.json()) == 2
+    malo = client.post("/api/movimientos-deuda/lote", json={"movimientos": [
+        {"deudaId": a["id"], "tipo": "pago", "fecha": "2026-12-02", "monto": 1},
+        {"deudaId": b["id"], "tipo": "pago", "fecha": "2026-12-02", "monto": 1}]})  # b inicia el 3
+    assert malo.status_code == 400
+    assert len(client.get("/api/datos").json()["movimientosDeuda"]) == 2
+    assert client.post("/api/movimientos-deuda/lote", json={"movimientos": []}).status_code == 422

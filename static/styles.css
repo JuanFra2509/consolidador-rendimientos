@@ -148,3 +148,11 @@ main > *, .pestana > *, .pila > *, .card { min-width: 0; }
 .calc-res { margin-top: 10px; font-size: 14px; display: grid; gap: 4px; }
 .calc-res .grande { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
 dialog { max-height: calc(100vh - 32px); overflow-y: auto; }
+
+/* ---------- Grupos de deudas por institución ---------- */
+.grupo { border-width: 2px; }
+.grupo-items .card { background: var(--bg); padding: 14px; }
+.grupo-items .name { font-size: 16px; }
+#pgFilas td { vertical-align: middle; }
+#pgFilas label.check { font-weight: 550; }
+#pgFilas .muted { display: block; margin-left: 26px; }

@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 
 from . import calculos, planificador
 from .db import Database
-from .models import CalculoPrestamoIn, CalculoTarjetaIn, Deuda, DeudaIn, MovDeuda, MovDeudaIn, PlanIn
+from .models import CalculoPrestamoIn, CalculoTarjetaIn, Deuda, DeudaIn, LoteMovDeudaIn, MovDeuda, MovDeudaIn, PlanIn
 
 
 def deuda_dict(row) -> dict:
@@ -77,6 +77,19 @@ def crear_router(db: Database) -> APIRouter:
                 raise HTTPException(400, "La fecha no puede ser anterior al saldo inicial de la deuda")
             con.execute(SQL_INSERT_MOV, m)
         return m
+
+    @r.post("/movimientos-deuda/lote", response_model=list[MovDeuda], status_code=201)
+    def crear_lote(data: LoteMovDeudaIn):
+        """Registra varios movimientos a la vez (p. ej. el pago del mes de todos los préstamos de una institución)."""
+        ahora = int(time.time() * 1000)
+        movs = [{"id": uuid.uuid4().hex, **m.model_dump(), "fecha": str(m.fecha), "creado": ahora + i}
+                for i, m in enumerate(data.movimientos)]
+        with db.conexion() as con:  # todo o nada
+            for m in movs:
+                if m["fecha"] < fecha_deuda(con, m["deudaId"]):
+                    raise HTTPException(400, "La fecha no puede ser anterior al saldo inicial de una de las deudas")
+            con.executemany(SQL_INSERT_MOV, movs)
+        return movs
 
     @r.delete("/movimientos-deuda/{mov_id}", status_code=204)
     def borrar_mov(mov_id: str):

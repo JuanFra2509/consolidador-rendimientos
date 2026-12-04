@@ -50,6 +50,7 @@ La primera vez prepara el entorno (tarda un minuto). Después se abre el navegad
 | Mensualidad de préstamo | primero cubre el interés del mes (saldo × tasa mensual) y el resto baja el capital |
 | Plazo del préstamo | pagos restantes = total − pagos hechos − mensualidades registradas; el plan termina en la última |
 | Calcular tasa (préstamo) | tasa mensual que hace que las cuotas igualen lo prestado; ya incluye IVA |
+| Grupo por institución | varias deudas de la misma institución (p. ej. préstamos de Mercado Pago) se muestran con saldo total, pago mensual combinado y lo que falta pagar; el pago del mes se registra en todas a la vez |
 | Calcular tasa (tarjeta) | intereses + IVA del mes ÷ saldo del corte anterior × 12 |
 
 ## Estructura

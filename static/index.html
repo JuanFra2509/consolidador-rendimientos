@@ -248,6 +248,24 @@
   </form>
 </dialog>
 
+<dialog id="dPagoGrupo">
+  <form method="dialog" onsubmit="guardarPagoGrupo(event)">
+    <h2 id="pgTitulo">Pago del mes</h2>
+    <p class="muted" style="margin:0 0 10px">Se registra un pago en cada deuda. Ajusta los montos si pagaste distinto
+      (por ejemplo, más del mínimo en la tarjeta) o desmarca las que no pagaste.</p>
+    <label style="max-width:200px">Fecha del pago <input type="date" id="pgFecha" required></label>
+    <div class="table-wrap" style="margin-top:10px"><table>
+      <thead><tr><th class="l">Deuda</th><th>Monto</th></tr></thead>
+      <tbody id="pgFilas"></tbody>
+      <tfoot><tr><td class="l"><b>Total</b></td><td><b id="pgTotal"></b></td></tr></tfoot>
+    </table></div>
+    <div class="actions">
+      <button type="button" onclick="dPagoGrupo.close()">Cancelar</button>
+      <button class="primary" type="submit">Registrar pagos</button>
+    </div>
+  </form>
+</dialog>
+
 <script src="/static/js/comun.js"></script>
 <script src="/static/js/graficas.js"></script>
 <script src="/static/js/inversiones.js"></script>
