@@ -111,6 +111,7 @@ class DeudaPlan(BaseModel):
     pagoMinimo: float = Field(ge=0)
     iva: bool = True
     pagosRestantes: Optional[int] = Field(default=None, ge=0, le=600)
+    limite: Optional[float] = Field(default=None, ge=0)
 
 
 class PlanIn(BaseModel):

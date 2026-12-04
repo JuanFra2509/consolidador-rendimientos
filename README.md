@@ -44,6 +44,8 @@ La primera vez prepara el entorno (tarda un minuto). Después se abre el navegad
 | Tasa anual estimada | ganancia ÷ (capital × días invertido) × 365 — pondera depósitos hechos a medio camino |
 | Proyección | interés compuesto diario a tasa fija, con aportación opcional cada 30 días |
 | Interés de deuda | saldo × tasa anual ÷ 12 × 1.16 (IVA, si aplica), cada mes |
+| Tarjeta: orden | el saldo del estado de cuenta ya incluye los intereses del mes: primero se paga y el interés se cobra sobre lo que queda |
+| Tarjeta: pago mínimo | primer mes, el del estado de cuenta; después intereses + IVA + 1.5% del capital, sin bajar del 1.25% del límite (validado contra la tabla “Cuánto pagarías” de un estado de cuenta) |
 | Avalancha | paga mínimos de todo y el sobrante va a la deuda con **tasa más alta** |
 | Bola de nieve | paga mínimos de todo y el sobrante va a la deuda con **saldo más pequeño** |
 | Intereses registrados | diferencia entre el saldo del estado de cuenta y el saldo esperado (inicial + cargos − pagos) |

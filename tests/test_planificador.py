@@ -20,8 +20,8 @@ def test_prestamo_sin_interes_se_liquida_exacto():
 
 def test_interes_mensual_e_iva():
     # 12% anual = 1% mensual; con IVA 1.16%
-    sin_iva = simular([deuda("t", 1000, 12, 2000)], 2000, "minimos", INICIO)
-    con_iva = simular([deuda("t", 1000, 12, 2000, iva=True)], 2000, "minimos", INICIO)
+    sin_iva = simular([deuda("t", 1000, 12, 2000, "prestamo")], 2000, "minimos", INICIO)
+    con_iva = simular([deuda("t", 1000, 12, 2000, "prestamo", iva=True)], 2000, "minimos", INICIO)
     assert sin_iva["totalIntereses"] == pytest.approx(10.0)
     assert con_iva["totalIntereses"] == pytest.approx(11.6)
     assert sin_iva["meses"] == 1
@@ -75,3 +75,30 @@ def test_sin_deudas():
 def test_cambio_de_anio_en_fechas():
     r = simular([deuda("p", 3000, 0, 1000, "prestamo")], 1000, "avalancha", date(2026, 11, 15))
     assert [m["fecha"] for m in r["calendario"]] == ["2026-12", "2027-01", "2027-02"]
+
+
+# Tabla "Cuánto pagarías" de un estado de cuenta real: saldo $15,318.97, mínimo $1,573.32,
+# tasa ordinaria 99.90% fija (+ IVA). El banco reporta los intereses sin IVA.
+TARJETA_EDO = {"id": "t", "nombre": "t", "tipo": "tarjeta", "saldo": 15318.97, "tasa": 99.90,
+               "pagoMinimo": 1573.32, "iva": True, "limite": 14000}
+
+
+def test_tarjeta_paga_antes_de_cobrar_interes():
+    # El saldo del estado de cuenta ya trae los intereses: si se paga completo, no hay más
+    r = simular([deuda("t", 1000, 60, 2000, iva=True)], 2000, "minimos", INICIO)
+    assert r["meses"] == 1 and r["totalIntereses"] == 0
+
+
+def test_tarjeta_pago_minimo_reproduce_tabla_del_banco():
+    r = simular([TARJETA_EDO], 1573.32, "minimos", INICIO)
+    assert r["meses"] == 167                                     # banco: 167 meses
+    assert r["totalIntereses"] / 1.16 == pytest.approx(70679.91, rel=0.03)  # banco: $70,679.91
+    pagos = [m["pagos"]["t"] for m in r["calendario"]]
+    assert pagos[0] == 1573.32 and pagos[1] < pagos[0]           # el mínimo baja con el saldo
+    assert min(pagos[:-1]) == pytest.approx(0.0125 * 14000)       # sin bajar del 1.25% del límite
+
+
+def test_tarjeta_sin_limite_usa_minimo_fijo():
+    d = {**TARJETA_EDO, "limite": None}
+    pagos = [m["pagos"]["t"] for m in simular([d], 1573.32, "minimos", INICIO)["calendario"]]
+    assert pagos[0] == pagos[5] == 1573.32

@@ -39,7 +39,9 @@ function calcDeuda(d) {
   });
   saldo = Math.max(saldo, 0);
   return { filas, saldo, pagado, cargos, intereses, interesMes: saldo * tasaMensual(d),
-    minimo: Math.min(d.pagoMinimo, saldo * (1 + tasaMensual(d))), plazo: plazoPrestamo(d, movs, saldo) };
+    // En tarjetas el saldo del estado de cuenta ya trae los intereses; en préstamos se suman antes de la mensualidad
+    minimo: Math.min(d.pagoMinimo, d.tipo === 'tarjeta' ? saldo : saldo * (1 + tasaMensual(d))),
+    plazo: plazoPrestamo(d, movs, saldo) };
 }
 
 // Avance de un préstamo con número de pagos conocido.
@@ -263,7 +265,7 @@ function planProgramado(res) {
     presupuesto, inicio: today(),
     deudas: res.filter(x => x.r.saldo > 0.004).map(({ d, r }) => ({ id: d.id, nombre: d.nombre, tipo: d.tipo,
       saldo: +r.saldo.toFixed(2), tasa: d.tasa, pagoMinimo: d.pagoMinimo, iva: d.iva,
-      pagosRestantes: r.plazo ? r.plazo.restantes : null })),
+      pagosRestantes: r.plazo ? r.plazo.restantes : null, limite: d.tipo === 'tarjeta' ? d.limite : null })),
   };
   const clave = JSON.stringify(cuerpo);
   if (clave === planClave) return;
@@ -398,8 +400,8 @@ function renderDetallePlan() {
         <thead><tr><th>Mes</th>${nombres.map(n => `<th>${n}</th>`).join('')}<th>Pago total</th><th>Interés</th><th>Deuda restante</th></tr></thead>
         <tbody>${meses}</tbody></table></div>
     </details>
-    <p class="muted" style="margin:8px 0 0">Estimación con tasas fijas y pago mínimo constante. En tarjetas, el mínimo real baja conforme baja el saldo;
-      si pagas más del mínimo, el plan se cumple igual o antes. No incluye nuevas compras.</p>`;
+    <p class="muted" style="margin:8px 0 0">Estimación con tasas fijas. En tarjetas con límite capturado, el pago mínimo baja cada mes como lo calcula el banco
+      (intereses + IVA + 1.5% del capital, sin bajar del 1.25% del límite); sin límite, el mínimo se queda fijo. No incluye nuevas compras ni compras a meses.</p>`;
 }
 
 /* ---------- Acciones ---------- */
@@ -410,6 +412,8 @@ function ponerTipoDeuda(t) {
   document.querySelector('#dMinimoLbl span').textContent = t === 'tarjeta' ? 'Pago mínimo mensual' : 'Mensualidad';
   document.getElementById('dLimiteLbl').hidden = t !== 'tarjeta';
   document.getElementById('dPlazo').hidden = t !== 'prestamo';
+  document.getElementById('dAyudaTarjeta').hidden = t !== 'tarjeta';
+  document.getElementById('dAyudaPrestamo').hidden = t !== 'prestamo';
   document.getElementById('calcPrestamo').hidden = t !== 'prestamo';
   document.getElementById('calcTarjeta').hidden = t !== 'tarjeta';
   document.getElementById('calcRes').innerHTML = '';

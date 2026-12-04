@@ -1,11 +1,15 @@
 """Simulación de planes de pago de deudas (avalancha, bola de nieve y solo mínimos).
 
-Modelo mensual simplificado:
-1. Cada deuda genera interés sobre su saldo: saldo × tasa anual / 12 (× 1.16 si cobra IVA).
-2. Se paga el mínimo (tarjeta) o la mensualidad (préstamo) de todas las deudas.
-3. Lo que sobra del presupuesto se aplica a la deuda prioritaria según la estrategia;
-   si la liquida, el sobrante pasa a la siguiente. Al liquidar una deuda, su pago
-   se suma automáticamente al sobrante de los meses siguientes.
+Modelo mensual:
+- Interés mensual = saldo × tasa anual / 12 (× 1.16 si cobra IVA).
+- Préstamos: el capital genera interés durante el mes y luego se paga la mensualidad.
+- Tarjetas: el saldo capturado es el del estado de cuenta (ya trae los intereses del mes),
+  así que primero se paga y el interés se cobra sobre lo que quede.
+- Pago mínimo de tarjeta: el primer mes es el del estado de cuenta; después baja como lo
+  calculan los bancos en México: intereses + IVA del mes + 1.5% del capital, sin bajar
+  del 1.25% del límite de crédito. Sin límite capturado, el mínimo se queda fijo.
+- Lo que sobra del presupuesto va a la deuda prioritaria según la estrategia; si la
+  liquida, el sobrante pasa a la siguiente, y su pago se libera para los meses siguientes.
 """
 from dataclasses import dataclass
 from datetime import date
@@ -13,6 +17,8 @@ from datetime import date
 IVA = 0.16
 MAX_MESES = 600  # 50 años: si no termina antes, el plan no es viable
 CENTAVO = 0.005
+PCT_CAPITAL_MINIMO = 0.015   # 1.5% del saldo sin intereses
+PCT_LIMITE_MINIMO = 0.0125   # 1.25% del límite de crédito
 
 
 @dataclass
@@ -25,6 +31,8 @@ class _Deuda:
     pago_minimo: float
     iva: bool
     cuotas_restantes: int | None = None  # préstamos con plazo conocido
+    limite: float | None = None          # tarjetas: para el mínimo que baja con el saldo
+    interes_previo: float | None = None  # tarjetas: interés + IVA del último mes
     intereses: float = 0.0
     pagado: float = 0.0
     mes_liquidada: int | None = None
@@ -32,6 +40,15 @@ class _Deuda:
     @property
     def tasa_mensual(self) -> float:
         return self.tasa / 100 / 12 * (1 + IVA if self.iva else 1)
+
+    def minimo_del_mes(self) -> float:
+        if self.tipo == "prestamo":
+            ultima = self.cuotas_restantes is not None and self.cuotas_restantes <= 1
+            return self.saldo if ultima else min(self.pago_minimo, self.saldo)
+        if self.interes_previo is None or not self.limite:
+            return min(self.pago_minimo, self.saldo)  # primer mes, o sin límite: mínimo fijo
+        regla = self.interes_previo + PCT_CAPITAL_MINIMO * (self.saldo - self.interes_previo)
+        return min(max(regla, PCT_LIMITE_MINIMO * self.limite), self.saldo)
 
 
 def _mes(inicio: date, n: int) -> str:
@@ -53,7 +70,9 @@ def pago_minimo_total(deudas: list[dict]) -> float:
     total = 0.0
     for d in deudas:
         if d["saldo"] > CENTAVO:
-            saldo = d["saldo"] * (1 + d["tasa"] / 100 / 12 * (1 + IVA if d.get("iva", True) else 1))
+            saldo = d["saldo"]
+            if d["tipo"] == "prestamo":
+                saldo *= 1 + d["tasa"] / 100 / 12 * (1 + IVA if d.get("iva", True) else 1)
             ultima = d.get("pagosRestantes") is not None and d["pagosRestantes"] <= 1
             total += saldo if ultima else min(d["pagoMinimo"], saldo)
     return round(total, 2)
@@ -61,7 +80,8 @@ def pago_minimo_total(deudas: list[dict]) -> float:
 
 def simular(deudas: list[dict], presupuesto: float, estrategia: str, inicio: date) -> dict:
     ds = [_Deuda(d["id"], d["nombre"], d["tipo"], float(d["saldo"]), float(d["tasa"]),
-                 float(d["pagoMinimo"]), bool(d.get("iva", True)), d.get("pagosRestantes")) for d in deudas]
+                 float(d["pagoMinimo"]), bool(d.get("iva", True)), d.get("pagosRestantes"),
+                 d.get("limite")) for d in deudas]
     activas = lambda: [d for d in ds if d.saldo > CENTAVO]
     prioridad = _prioridad(estrategia)
     # El orden se fija con los saldos iniciales (así funciona la bola de nieve clásica)
@@ -74,18 +94,22 @@ def simular(deudas: list[dict], presupuesto: float, estrategia: str, inicio: dat
         pagos = {d.id: 0.0 for d in ds}
         interes_mes = 0.0
 
-        for d in activas():
+        def cobrar_interes(d):
+            nonlocal interes_mes
             i = d.saldo * d.tasa_mensual
             d.saldo += i
             d.intereses += i
+            d.interes_previo = i
             interes_mes += i
+
+        for d in activas():
+            if d.tipo == "prestamo":
+                cobrar_interes(d)
 
         # Mínimos / mensualidades
         disponible = presupuesto
         for d in activas():
-            # En la última mensualidad de un préstamo con plazo conocido se liquida lo que quede
-            ultima = d.cuotas_restantes is not None and d.cuotas_restantes <= 1
-            p = d.saldo if ultima else min(d.pago_minimo, d.saldo)
+            p = d.minimo_del_mes()
             if d.cuotas_restantes is not None:
                 d.cuotas_restantes -= 1
             if estrategia != "minimos":
@@ -111,6 +135,11 @@ def simular(deudas: list[dict], presupuesto: float, estrategia: str, inicio: dat
             if d.mes_liquidada is None and d.saldo <= CENTAVO and pagos[d.id] > 0:
                 d.saldo = 0.0
                 d.mes_liquidada = mes
+
+        # Tarjetas: el interés se genera sobre lo que quedó después del pago
+        for d in activas():
+            if d.tipo == "tarjeta":
+                cobrar_interes(d)
 
         calendario.append({
             "mes": mes,
